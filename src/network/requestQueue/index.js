@@ -303,26 +303,32 @@ module.exports = class RequestQueue extends EventEmitter {
    * the pending request queue eventually.
    */
   scheduleCheckPendingRequests() {
-    // If there is already something scheduled we assume that that
-    // will be fine, and potentially fix up a new timeout if needed at that time.
+    /* Already scheduled */
     if (this.throttleCheckTimeoutId) {
       return
     }
 
+    /* Nothing pending? no need to schedule. */
     if (this.pending.length === 0) {
       return
     }
 
-    // If we're throttled: Schedule checkPendingRequests when the throttle
-    // should be resolved.
     const timeUntilUnthrottled = this.throttledUntil - Date.now()
-    // Note that if we're merely "overloaded" by having too many inflight requests
-    // we will anyways check the queue when one of them gets fulfilled.
-    const scheduleAt = Math.max(timeUntilUnthrottled, 0)
+
+    /* Use delay at least 10ms to prevent small or negative timeouts to cause limbo */
+    const scheduleAt = Math.max(timeUntilUnthrottled, 10)
 
     this.throttleCheckTimeoutId = setTimeout(() => {
       this.throttleCheckTimeoutId = null
       this.checkPendingRequests()
     }, scheduleAt)
+
+    /* Unref so process does not hang */
+    if (
+      this.throttleCheckTimeoutId.unref &&
+      typeof this.throttleCheckTimeoutId.unref === 'function'
+    ) {
+      this.throttleCheckTimeoutId.unref()
+    }
   }
 }
